@@ -1,0 +1,404 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Health check document for startup getDocFromServer check
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'bdsidratuldm@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll([
+          'orgNameBn', 'orgNameEn', 'orgDescriptionBn', 'orgDescriptionEn',
+          'addressBn', 'addressEn', 'phone', 'email', 'facebookUrl', 'youtubeUrl',
+          'whatsappNumber', 'bkashNumber', 'bkashAccountType',
+          'bkashInstructionsBn', 'bkashInstructionsEn', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orgNameBn', 'orgNameEn', 'orgDescriptionBn', 'orgDescriptionEn',
+          'addressBn', 'addressEn', 'phone', 'email', 'facebookUrl', 'youtubeUrl',
+          'whatsappNumber', 'bkashNumber', 'bkashAccountType',
+          'bkashInstructionsBn', 'bkashInstructionsEn', 'updatedAt'
+        ])
+        && data.orgNameBn is string && data.orgNameBn.size() >= 2 && data.orgNameBn.size() <= 120
+        && data.orgNameEn is string && data.orgNameEn.size() >= 2 && data.orgNameEn.size() <= 120
+        && data.orgDescriptionBn is string && data.orgDescriptionBn.size() >= 5 && data.orgDescriptionBn.size() <= 600
+        && data.orgDescriptionEn is string && data.orgDescriptionEn.size() >= 5 && data.orgDescriptionEn.size() <= 600
+        && data.addressBn is string && data.addressBn.size() >= 5 && data.addressBn.size() <= 300
+        && data.addressEn is string && data.addressEn.size() >= 5 && data.addressEn.size() <= 300
+        && data.phone is string && data.phone.size() <= 40
+        && data.email is string && data.email.size() <= 120
+        && data.facebookUrl is string && data.facebookUrl.size() <= 300
+        && data.youtubeUrl is string && data.youtubeUrl.size() <= 300
+        && data.whatsappNumber is string && data.whatsappNumber.size() <= 40
+        && data.bkashNumber is string && data.bkashNumber.size() >= 5 && data.bkashNumber.size() <= 40
+        && data.bkashAccountType is string && data.bkashAccountType in ['Personal', 'Merchant', 'Agent']
+        && data.bkashInstructionsBn is string && data.bkashInstructionsBn.size() <= 1000
+        && data.bkashInstructionsEn is string && data.bkashInstructionsEn.size() <= 1000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['nameBn', 'nameEn', 'descriptionBn', 'active', 'order', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['nameBn', 'nameEn', 'descriptionBn', 'active', 'order', 'createdAt', 'updatedAt'])
+        && data.nameBn is string && data.nameBn.size() >= 2 && data.nameBn.size() <= 120
+        && data.nameEn is string && data.nameEn.size() >= 2 && data.nameEn.size() <= 120
+        && data.descriptionBn is string && data.descriptionBn.size() <= 400
+        && data.active is bool
+        && data.order is number && data.order >= 0 && data.order <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'titleBn', 'titleEn', 'descriptionBn', 'descriptionEn',
+          'imageUrl', 'categoryId', 'order', 'isDemo', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'titleBn', 'titleEn', 'descriptionBn', 'descriptionEn',
+          'imageUrl', 'categoryId', 'order', 'isDemo', 'createdAt', 'updatedAt'
+        ])
+        && data.titleBn is string && data.titleBn.size() >= 2 && data.titleBn.size() <= 160
+        && data.titleEn is string && data.titleEn.size() >= 2 && data.titleEn.size() <= 160
+        && data.descriptionBn is string && data.descriptionBn.size() >= 5 && data.descriptionBn.size() <= 1200
+        && data.descriptionEn is string && data.descriptionEn.size() >= 5 && data.descriptionEn.size() <= 1200
+        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 250000
+        && isValidId(data.categoryId)
+        && data.order is number && data.order >= 0 && data.order <= 10000
+        && data.isDemo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNews(data) {
+      return data.keys().hasAll([
+          'type', 'titleBn', 'titleEn', 'summaryBn', 'summaryEn',
+          'contentBn', 'contentEn', 'imageUrl', 'publishedDate',
+          'isDemo', 'order', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'type', 'titleBn', 'titleEn', 'summaryBn', 'summaryEn',
+          'contentBn', 'contentEn', 'imageUrl', 'publishedDate',
+          'isDemo', 'order', 'createdAt', 'updatedAt'
+        ])
+        && data.type is string && data.type in ['story', 'mastul_news']
+        && data.titleBn is string && data.titleBn.size() >= 2 && data.titleBn.size() <= 200
+        && data.titleEn is string && data.titleEn.size() >= 2 && data.titleEn.size() <= 200
+        && data.summaryBn is string && data.summaryBn.size() >= 5 && data.summaryBn.size() <= 500
+        && data.summaryEn is string && data.summaryEn.size() >= 5 && data.summaryEn.size() <= 500
+        && data.contentBn is string && data.contentBn.size() >= 5 && data.contentBn.size() <= 5000
+        && data.contentEn is string && data.contentEn.size() >= 5 && data.contentEn.size() <= 5000
+        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 250000
+        && data.publishedDate is string && data.publishedDate.size() >= 4 && data.publishedDate.size() <= 40
+        && data.isDemo is bool
+        && data.order is number && data.order >= 0 && data.order <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVideo(data) {
+      return data.keys().hasAll([
+          'youtubeUrl', 'youtubeId', 'titleBn', 'titleEn',
+          'descriptionBn', 'descriptionEn', 'order', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'youtubeUrl', 'youtubeId', 'titleBn', 'titleEn',
+          'descriptionBn', 'descriptionEn', 'order', 'createdAt', 'updatedAt'
+        ])
+        && data.youtubeUrl is string && data.youtubeUrl.size() >= 10 && data.youtubeUrl.size() <= 300
+        && data.youtubeId is string && data.youtubeId.size() >= 5 && data.youtubeId.size() <= 20 && data.youtubeId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.titleBn is string && data.titleBn.size() >= 2 && data.titleBn.size() <= 200
+        && data.titleEn is string && data.titleEn.size() >= 2 && data.titleEn.size() <= 200
+        && data.descriptionBn is string && data.descriptionBn.size() <= 600
+        && data.descriptionEn is string && data.descriptionEn.size() <= 600
+        && data.order is number && data.order >= 0 && data.order <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityPhoto(data) {
+      return data.keys().hasAll([
+          'imageUrl', 'titleBn', 'titleEn', 'descriptionBn', 'descriptionEn',
+          'order', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'imageUrl', 'titleBn', 'titleEn', 'descriptionBn', 'descriptionEn',
+          'order', 'createdAt', 'updatedAt'
+        ])
+        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 250000
+        && data.titleBn is string && data.titleBn.size() >= 2 && data.titleBn.size() <= 200
+        && data.titleEn is string && data.titleEn.size() >= 2 && data.titleEn.size() <= 200
+        && data.descriptionBn is string && data.descriptionBn.size() <= 600
+        && data.descriptionEn is string && data.descriptionEn.size() <= 600
+        && data.order is number && data.order >= 0 && data.order <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDonation(data) {
+      return data.keys().hasAll([
+          'categoryId', 'categoryName', 'donorName', 'donorPhone', 'amount',
+          'transactionId', 'senderPhone', 'paymentNumberUsed', 'status',
+          'adminNote', 'verifiedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'categoryId', 'categoryName', 'donorName', 'donorPhone', 'amount',
+          'transactionId', 'senderPhone', 'paymentNumberUsed', 'status',
+          'adminNote', 'verifiedBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.categoryId)
+        && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 140
+        && data.donorName is string && data.donorName.size() >= 2 && data.donorName.size() <= 120
+        && data.donorPhone is string && data.donorPhone.size() >= 10 && data.donorPhone.size() <= 20 && data.donorPhone.matches('^[0-9+\\-\\s]+$')
+        && data.amount is number && data.amount >= 10 && data.amount <= 10000000
+        && data.transactionId is string && data.transactionId.size() >= 4 && data.transactionId.size() <= 40 && data.transactionId.matches('^[A-Z0-9_\\-]+$')
+        && data.senderPhone is string && data.senderPhone.size() <= 20
+        && data.paymentNumberUsed is string && data.paymentNumberUsed.size() >= 5 && data.paymentNumberUsed.size() <= 40
+        && data.status is string && data.status in ['PENDING', 'APPROVED', 'REJECTED']
+        && data.adminNote is string && data.adminNote.size() <= 400
+        && data.verifiedBy is string && data.verifiedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTrxLock(data) {
+      return data.keys().hasAll(['donationId', 'createdAt'])
+        && data.keys().hasOnly(['donationId', 'createdAt'])
+        && isValidId(data.donationId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidInquiry(data) {
+      return data.keys().hasAll(['type', 'name', 'phone', 'email', 'message', 'status', 'createdAt'])
+        && data.keys().hasOnly(['type', 'name', 'phone', 'email', 'message', 'status', 'createdAt'])
+        && data.type is string && data.type in ['volunteer', 'membership', 'career', 'contact']
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 25
+        && data.email is string && data.email.size() <= 120
+        && data.message is string && data.message.size() >= 3 && data.message.size() <= 1500
+        && data.status is string && data.status in ['NEW', 'REVIEWED']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'createdAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'role', 'createdAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.role == 'admin'
+        && data.createdAt is timestamp;
+    }
+
+    // --- Public Content Collections ---
+    match /site_settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'main';
+      allow list: if false;
+      allow create: if isValidId(settingId)
+        && settingId == 'main'
+        && isValidSiteSettings(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(settingId)
+        && settingId == 'main'
+        && isValidSiteSettings(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    match /donation_categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create: if isValidId(categoryId)
+        && isValidCategory(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(categoryId)
+        && isValidCategory(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId);
+      allow list: if true;
+      allow create: if isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(projectId) && isAdmin();
+    }
+
+    match /news/{newsId} {
+      allow get: if isValidId(newsId);
+      allow list: if true;
+      allow create: if isValidId(newsId)
+        && isValidNews(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(newsId)
+        && isValidNews(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(newsId) && isAdmin();
+    }
+
+    match /videos/{videoId} {
+      allow get: if isValidId(videoId);
+      allow list: if true;
+      allow create: if isValidId(videoId)
+        && isValidVideo(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(videoId)
+        && isValidVideo(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(videoId) && isAdmin();
+    }
+
+    match /activity_photos/{photoId} {
+      allow get: if isValidId(photoId);
+      allow list: if true;
+      allow create: if isValidId(photoId)
+        && isValidActivityPhoto(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(photoId)
+        && isValidActivityPhoto(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(photoId) && isAdmin();
+    }
+
+    // --- Sensitive Donations & Atomic Duplicate Locks ---
+    match /donations/{donationId} {
+      allow get: if isValidId(donationId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(donationId)
+        && isValidDonation(incoming())
+        && incoming().status == 'PENDING'
+        && incoming().adminNote == ''
+        && incoming().verifiedBy == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/trx_locks/$(incoming().transactionId));
+      allow update: if isValidId(donationId)
+        && isValidDonation(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().categoryId == existing().categoryId
+        && incoming().categoryName == existing().categoryName
+        && incoming().donorName == existing().donorName
+        && incoming().donorPhone == existing().donorPhone
+        && incoming().amount == existing().amount
+        && incoming().transactionId == existing().transactionId
+        && incoming().senderPhone == existing().senderPhone
+        && incoming().paymentNumberUsed == existing().paymentNumberUsed
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'verifiedBy', 'updatedAt']);
+      allow delete: if isValidId(donationId) && isAdmin();
+    }
+
+    match /trx_locks/{trxId} {
+      allow get: if isValidId(trxId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(trxId)
+        && trxId.size() >= 4 && trxId.size() <= 40
+        && trxId.matches('^[A-Z0-9_\\-]+$')
+        && isValidTrxLock(incoming())
+        && !exists(/databases/$(database)/documents/trx_locks/$(trxId))
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/donations/$(incoming().donationId));
+      allow update: if false;
+      allow delete: if isValidId(trxId) && isAdmin();
+    }
+
+    // --- Inquiries (Volunteer, Membership, Career, Contact) ---
+    match /inquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(inquiryId)
+        && isValidInquiry(incoming())
+        && incoming().status == 'NEW'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(inquiryId)
+        && isValidInquiry(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().type == existing().type
+        && incoming().name == existing().name
+        && incoming().phone == existing().phone
+        && incoming().email == existing().email
+        && incoming().message == existing().message
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(inquiryId) && isAdmin();
+    }
+
+    // --- Admin Role Registry ---
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isAdmin() || (isSignedIn() && request.auth.uid == uid));
+      allow list: if isAdmin();
+      allow create: if isValidId(uid)
+        && isAdmin()
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(uid)
+        && isAdmin()
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'role']);
+      allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid;
+    }
+  }
+}
