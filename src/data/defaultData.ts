@@ -72,7 +72,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   facebookUrl: '',
   youtubeUrl: '',
   whatsappNumber: '+880 1402-899185',
-  bkashNumber: '01700-000000',
+  bkashNumber: '01402899185',
   bkashAccountType: 'Personal',
   bkashInstructionsBn:
     '১. আপনার বিকাশ অ্যাপ ওপেন করুন অথবা *247# ডায়াল করুন।\n২. "Send Money" (সেন্ড মানি) অপশন নির্বাচন করুন।\n৩. উপরে প্রদর্শিত কনফিগারকৃত বিকাশ নম্বরটি লিখুন এবং সঠিক অনুদানের পরিমাণ দিন।\n৪. আপনার বিকাশ পিন দিয়ে লেনদেন সম্পন্ন করুন (এই ওয়েবসাইটে কখনোই পিন বা ওটিপি দিবেন না)।\n৫. বিকাশ থেকে প্রাপ্ত Transaction ID (TrxID) নিচের ঘরে লিখে জমা দিন।',
