@@ -36,7 +36,7 @@ export function PaymentPage({
     transactionId: string;
   } | null>(null);
 
-  const isPlaceholderNumber = settings.bkashNumber.includes('01700-000000');
+  const isPlaceholderNumber = settings.bkashNumber.includes('01402899185');
 
   const handleCopyNumber = async () => {
     try {
