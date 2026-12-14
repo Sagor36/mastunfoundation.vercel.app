@@ -333,7 +333,7 @@ export function PaymentPage({
                   maxLength={20}
                   value={senderPhone}
                   onChange={(e) => setSenderPhone(e.target.value)}
-                  placeholder="017XXXXXXXX"
+                  placeholder="01402899185"
                   className="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-lg text-sm tabular-nums text-slate-900 focus:outline-none focus:border-[#0B70B8] focus:ring-2 focus:ring-[#0B70B8]/20"
                 />
               </div>
