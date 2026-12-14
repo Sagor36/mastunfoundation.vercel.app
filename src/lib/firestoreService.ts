@@ -79,6 +79,7 @@ function normalizeSettings(raw: SiteSettings): SiteSettings {
   const isOldPhone = !raw.phone || raw.phone.includes('01700-000000');
   const isOldWhatsapp = !raw.whatsappNumber || raw.whatsappNumber.includes('1700000000');
   const isOldEmail = !raw.email || raw.email === 'info@mastulfoundation-demo.org';
+  const isOldBkash = !raw.bkashNumber || raw.bkashNumber.includes('01700-000000');
 
   return {
     ...DEFAULT_SITE_SETTINGS,
@@ -94,6 +95,7 @@ function normalizeSettings(raw: SiteSettings): SiteSettings {
     phone: isOldPhone ? DEFAULT_SITE_SETTINGS.phone : raw.phone,
     whatsappNumber: isOldWhatsapp ? DEFAULT_SITE_SETTINGS.whatsappNumber : raw.whatsappNumber,
     email: isOldEmail ? DEFAULT_SITE_SETTINGS.email : raw.email,
+    bkashNumber: isOldBkash ? DEFAULT_SITE_SETTINGS.bkashNumber : raw.bkashNumber,
     facebookUrl: '',
     youtubeUrl: '',
   };
